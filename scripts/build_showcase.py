@@ -31,6 +31,7 @@ from build_home import CSS, WA_SVG, PHONE_HREF, PHONE_TEXT, DIAG, PIXEL, ORIGIN,
     LANGNAMES, PRIVACY, PRIVACY_TAG, SERVICE_HEAD, service_links
 from home_content import L
 from showcase_content import S, HOME, NICHE, SOLUTION
+from build_work import ТЕКСТЫ as РАЗВЁРНУТЫЕ_КЕЙСЫ
 import socials as SOC
 
 СОЦПОДПИСЬ = {'ru':'Мы в соцсетях','en':'Follow us','es':'Síguenos','pt':'Siga-nos','de':'Folgen Sie uns'}
@@ -96,15 +97,22 @@ def загрузить() -> list[dict]:
             if пропуски:
                 беды.append(f"{где}: {поле} без перевода на {', '.join(пропуски)}")
         # Ссылки проверяем по файлам, а не на глаз: битая карточка в галерее
-        # хуже отсутствующей.
+        # хуже отсутствующей. Демо вида /preview/<slug>/ больше не лежит в
+        # этом репозитории — оно переехало в sashagunn/prodigylab-previews
+        # и отдаётся через rewrite в vercel.json, поэтому локального файла
+        # для него нет и не будет; проверяем только форму адреса.
         демо = os.path.join(ROOT, it['demo_url'].strip('/'), 'index.html')
-        if not os.path.exists(демо):
+        внешнее_демо = it['demo_url'].startswith('/preview/')
+        if not внешнее_демо and not os.path.exists(демо):
             беды.append(f"{где}: демо {it['demo_url']} не найдено ({демо})")
+        elif внешнее_демо and it['demo_url'] != f"/preview/{it['slug']}/":
+            беды.append(f"{где}: демо {it['demo_url']} не похоже на /preview/{it['slug']}/")
         обложка = os.path.join(ROOT, it['cover'].lstrip('/'))
         if not os.path.exists(обложка):
             беды.append(f"{где}: обложки {it['cover']} нет")
-        # Истёкшее демо в галерее показывать нельзя.
-        if os.path.exists(демо) and it['publication_status'] == 'published':
+        # Истёкшее демо в галерее показывать нельзя — но проверить это можно
+        # только по локальному файлу; для внешних демо это уже не наша зона.
+        if not внешнее_демо and os.path.exists(демо) and it['publication_status'] == 'published':
             разметка = open(демо, encoding='utf-8', errors='replace').read(4000)
             if 'name="pf-expires" content=""' not in разметка and 'pf-expires' in разметка:
                 беды.append(f"{где}: у демо выставлен срок (pf-expires) — "
@@ -144,6 +152,17 @@ def ссылка_заявки(it: dict, code: str) -> str:
             f"&amp;utm_campaign=preview_factory&amp;utm_content={e(it['slug'])}")
 
 
+def ссылка_заголовка(it: dict, code: str) -> str:
+    """Заголовок карточки ведёт на разбор `/work/<slug>/` только если он
+    действительно собирается build_work.py. Для остальных примеров такой
+    страницы нет и не будет, пока не написан настоящий текст без цифр —
+    ссылка на несуществующую страницу хуже, чем ссылка на само демо.
+    """
+    if it['slug'] in РАЗВЁРНУТЫЕ_КЕЙСЫ:
+        return f'{РАБОТА.get(code, "/work/")}{it["slug"]}/'
+    return it['demo_url']
+
+
 def карточка(it: dict, code: str, *, компактная: bool = False) -> str:
     t = S[code]
     название = it['title'][code]
@@ -174,7 +193,8 @@ def карточка(it: dict, code: str, *, компактная: bool = False)
         f'<div class="sc-body">'
         f'<span class="sc-tags"><span class="mono">{e(ниша)}</span>'
         f'<span class="mono">{e(решение)}</span></span>'
-        f'<h3><a href="{РАБОТА.get(code, "/work/")}{it["slug"]}/">'
+        f'<h3><a href="{ссылка_заголовка(it, code)}"'
+        f'{"" if it["slug"] in РАЗВЁРНУТЫЕ_КЕЙСЫ else " target=\"_blank\" rel=\"noopener\""}>'
         f'{e(название)}</a></h3>'
         f'<p>{e(it["short_description"][code])}</p>'
         f'{если_компактная}{низ}'

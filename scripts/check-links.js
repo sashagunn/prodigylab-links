@@ -7,6 +7,21 @@ const fs = require('fs');
 const path = require('path');
 const ROOT = path.resolve(__dirname, '..');
 
+// Пути, которые Vercel отдаёт через rewrite на внешний репозиторий
+// (сейчас — sashagunn/prodigylab-previews), а не из файлов этого репо.
+// Локального файла для них нет и не будет — это не битая ссылка.
+const VERCEL = JSON.parse(fs.readFileSync(path.join(ROOT, 'vercel.json'), 'utf8'));
+const rewritePatterns = (VERCEL.rewrites || [])
+  .filter(r => /^https?:\/\//.test(r.destination))
+  .map(r => new RegExp('^' + r.source
+    .replace(/[.+?^${}()|[\]\\]/g, '\\$&')
+    .replace(/:[a-zA-Z_][a-zA-Z0-9_]*\*/g, '.*')
+    .replace(/:[a-zA-Z_][a-zA-Z0-9_]*/g, '[^/]+') + '$'));
+
+function isExternallyRewritten(target) {
+  return rewritePatterns.some(re => re.test(target));
+}
+
 function walk(dir, acc = []) {
   for (const n of fs.readdirSync(dir)) {
     if (n === 'node_modules' || n === '.git') continue;
@@ -35,6 +50,7 @@ for (const f of files) {
 }
 
 for (const [t, from] of targets) {
+  if (isExternallyRewritten(t)) continue;
   let rel = t.replace(/^\//, '');
   if (rel === '') rel = 'index.html';
   else if (t.endsWith('/')) rel += 'index.html';
